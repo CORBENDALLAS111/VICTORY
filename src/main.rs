@@ -33,14 +33,14 @@ fn texture(ctx:&Context,path:&Path,name:&str)->Option<TextureHandle>{
     Some(ctx.load_texture(name,ColorImage::from_rgba_unmultiplied([im.width() as usize,im.height() as usize],im.as_raw()),TextureOptions::LINEAR))
 }
 #[derive(Clone,Copy,PartialEq)] enum Page { Games, News, Community, Settings, Downloads }
-struct Victory { cfg:Config,page:Page,hero:Option<TextureHandle>,thumbs:[Option<TextureHandle>;3],child:Option<Child>,message:String,options:bool }
+struct Victory { cfg:Config,page:Page,hero:Option<TextureHandle>,marks:[Option<TextureHandle>;3],brand:Option<TextureHandle>,vi_mark:Option<TextureHandle>,thumbs:[Option<TextureHandle>;3],child:Option<Child>,message:String,options:bool }
 impl Victory{
     fn new(cc:&eframe::CreationContext<'_>)->Self{
         let mut cfg=read_config();cfg.selected=cfg.selected.min(2);
         let mut style=(*cc.egui_ctx.style()).clone();style.visuals=Visuals::dark();style.spacing.item_spacing=vec2(10.,8.);cc.egui_ctx.set_style(style);
         let hero=texture(&cc.egui_ctx,cfg.artwork.as_deref().unwrap_or(Path::new("assets/local/hero.jpg")),"hero");
         let thumbs=std::array::from_fn(|i|texture(&cc.egui_ctx,Path::new(&format!("assets/local/news-{i}.jpg")),&format!("news-{i}")));
-        Self{cfg,page:Page::Games,hero,thumbs,child:None,message:String::new(),options:false}
+        let marks=std::array::from_fn(|i|texture(&cc.egui_ctx,Path::new(["assets/local/game-vi.png","assets/local/game-v.png","assets/local/game-rdr2.png"][i]),&format!("mark-{i}")));let brand=texture(&cc.egui_ctx,Path::new("assets/local/wordmark.png"),"brand");let vi_mark=texture(&cc.egui_ctx,Path::new("assets/local/vi-mark.png"),"vi-mark");Self{cfg,page:Page::Games,hero,marks,brand,vi_mark,thumbs,child:None,message:String::new(),options:false}
     }
     fn save(&mut self){if let Err(e)=save_config(&self.cfg){self.message=e;}}
     fn browse_game(&mut self){if let Some(p)=rfd::FileDialog::new().add_filter("Windows executable",&["exe"]).pick_file(){self.cfg.paths[self.cfg.selected]=Some(p);self.save();}}
@@ -62,26 +62,27 @@ fn cover(p:&Painter,t:&TextureHandle,r:Rect){
     let(u,v)=if aspect>target{(target/aspect,1.)}else{(1.,aspect/target)};
     p.image(t.id(),r,Rect::from_center_size(pos2(0.5,0.5),vec2(u,v)),Color32::WHITE);
 }
+fn contain(p:&Painter,t:&TextureHandle,r:Rect){let sz=t.size_vec2();let scale=(r.width()/sz.x).min(r.height()/sz.y);p.image(t.id(),Rect::from_center_size(r.center(),sz*scale),Rect::from_min_max(pos2(0.,0.),pos2(1.,1.)),Color32::WHITE);}
 impl eframe::App for Victory{
 fn update(&mut self,ctx:&Context,_frame:&mut eframe::Frame){
     if let Some(c)=self.child.as_mut(){match c.try_wait(){Ok(Some(_))=>{self.child=None;},Ok(None)=>ctx.request_repaint_after(std::time::Duration::from_secs(2)),Err(e)=>{self.message=e.to_string();self.child=None;}}}
     CentralPanel::default().frame(egui::Frame::NONE.fill(NAVY)).show(ctx,|ui|{
-        let a=ui.max_rect();let(w,h)=(a.width(),a.height());let side=(w*0.164).clamp(195.,252.);let main=w-side;let pad=32.;
+        let a=ui.max_rect();let(w,h)=(a.width(),a.height());let side=(w*0.164).clamp(195.,252.);let main=w-side;let pad=40.;
         ui.painter().rect_filled(a,0.,NAVY);
         if self.page==Page::Games&&self.cfg.selected==0{
-            if let Some(t)=&self.hero{cover(ui.painter(),t,rect(side,0.,main,h));}
+            if let Some(t)=&self.hero{cover(ui.painter(),t,rect(side,0.,main,h*0.82));}
             let mut mesh=egui::epaint::Mesh::default();
-            for(y,c)in[(0.,Color32::from_rgba_unmultiplied(13,25,40,35)),(h*0.44,Color32::TRANSPARENT),(h*0.76,Color32::from_rgba_unmultiplied(20,33,49,245)),(h,Color32::from_rgb(20,33,49))]{mesh.colored_vertex(pos2(side,y),c);mesh.colored_vertex(pos2(w,y),c);}
+            for(y,c)in[(0.,Color32::from_rgba_unmultiplied(13,25,40,35)),(h*0.49,Color32::TRANSPARENT),(h*0.81,Color32::from_rgba_unmultiplied(20,33,49,255)),(h,Color32::from_rgb(20,33,49))]{mesh.colored_vertex(pos2(side,y),c);mesh.colored_vertex(pos2(w,y),c);}
             for j in 0..3{let i=j*2;mesh.add_triangle(i,i+1,i+2);mesh.add_triangle(i+1,i+3,i+2);}ui.painter().add(Shape::mesh(mesh));
         }
         ui.painter().rect_filled(rect(0.,0.,side,h),0.,Color32::from_rgb(17,24,34));
-        label(ui,pos2(28.,38.),"VICTORY",27.,WHITE);label(ui,pos2(28.,109.),"L I B R A R Y",11.,MUTED);
+        if let Some(t)=&self.brand { contain(ui.painter(),t,rect(35.,34.,130.,28.)); } else { label(ui,pos2(35.,48.),"VICTORY",25.,WHITE); }label(ui,pos2(28.,h*0.16),"L I B R A R Y",10.,MUTED);
         for i in 0..3{
-            let y=132.+i as f32*61.;let r=rect(0.,y,side,58.);let active=self.cfg.selected==i&&self.page==Page::Games;
+            let y=h*0.183+i as f32*61.;let r=rect(0.,y,side,58.);let active=self.cfg.selected==i&&self.page==Page::Games;
             let response=ui.interact(r,Id::new(("game",i)),Sense::click());
             if active||response.hovered(){ui.painter().rect_filled(r,0.,Color32::from_rgb(27,36,49));}
             if active{ui.painter().rect_filled(rect(0.,y,4.,58.),2.,PINK);}
-            label(ui,pos2(25.,y+29.),MARKS[i],if i==2{14.}else{23.},WHITE);
+            if let Some(t)=&self.marks[i]{contain(ui.painter(),t,rect(32.,y+12.,38.,32.));}else{label(ui,pos2(32.,y+29.),MARKS[i],if i==2{14.}else{23.},WHITE);}
             let name=match i{1=>"Grand Theft Auto V\nEnhanced",2=>"Red Dead\nRedemption 2",_=>GAMES[i]};
             label(ui,pos2(76.,y+29.),name,13.,if active{WHITE}else{MUTED});
             if response.clicked(){self.cfg.selected=i;self.page=Page::Games;self.options=false;self.save();}
@@ -98,13 +99,13 @@ fn update(&mut self,ctx:&Context,_frame:&mut eframe::Frame){
         let left=side+pad;
         match self.page{
             Page::Games=>{
-                let y=h*0.61;let logo_w=main*0.15;label(ui,pos2(left,y+62.),MARKS[self.cfg.selected],if self.cfg.selected==2{52.}else{112.},WHITE);
+                let y=h*0.61;let logo_w=main*0.15;if let Some(t)=self.vi_mark.as_ref().filter(|_|self.cfg.selected==0){contain(ui.painter(),t,rect(left,y,logo_w,132.));}else{label(ui,pos2(left,y+62.),MARKS[self.cfg.selected],if self.cfg.selected==2{52.}else{112.},WHITE);}
                 let tx=left+logo_w+20.;let ready=self.ready();
                 label(ui,pos2(tx,y+5.),&GAMES[self.cfg.selected].to_uppercase(),13.,WHITE);label(ui,pos2(tx,y+44.),if ready{"Ready to play"}else{"Add to library"},38.,WHITE);
-                if hit(ui,rect(tx,y+81.,150.,50.),"play",if ready{"▶  PLAY"}else{"LOCATE GAME"},16.,NAVY,PINK).clicked(){self.play();}
+                if hit(ui,rect(tx,y+81.,150.,49.),"play",if ready{"▶  PLAY"}else{"LOCATE GAME"},16.,NAVY,PINK).clicked(){self.play();}
                 if hit(ui,rect(tx+164.,y+81.,56.,50.),"options","···",25.,WHITE,Color32::from_rgb(50,66,85)).clicked(){self.options=!self.options;}
                 label(ui,pos2(tx+235.,y+106.),if ready{"Local executable found"}else{"Not configured"},12.,MUTED);
-                let ny=h-143.;let cell=(main-2.*pad-32.)/3.;
+                let ny=h*0.84;let cell=(main-2.*pad-32.)/3.;
                 for i in 0..3{let xx=left+i as f32*(cell+16.);let tw=(cell*0.42).min(155.);let r=rect(xx,ny,tw,89.);if let Some(t)=&self.thumbs[i]{cover(ui.painter(),t,r);}else{ui.painter().rect_filled(r,4.,Color32::from_rgb(45,64,80));}let nx=xx+tw+13.;label(ui,pos2(nx,ny+12.),NEWS[i].0,10.,MUTED);let titles=["Latest Rockstar\nnews","Discover\nVice City","Official community\nresources"];label(ui,pos2(nx,ny+45.),titles[i],13.,WHITE);if ui.interact(rect(xx,ny,cell,100.),Id::new(("news",i)),Sense::click()).clicked(){self.link(LINKS[i]);}}
                 if self.options{let r=rect(tx+164.,y+134.,170.,40.);if hit(ui,r,"browse","Change executable",13.,WHITE,NAVY).clicked(){self.browse_game();self.options=false;}}
             },
